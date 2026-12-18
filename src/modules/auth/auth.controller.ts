@@ -1,8 +1,9 @@
-import { Body, Controller, Get, Post, Request, UseGuards, Response } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
+import { Body, Controller, Get, HttpCode, Post, Request, UseGuards, Response } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { AuthService } from './auth.service';
 import { RequestCodeDTO, SignUpDTO } from './dtos/signUp.dto';
+import { LogoutDTO, RefreshTokenDTO } from './dtos/refreshToken.dto';
+import { TokenService } from './services/token.service';
 
 function filterPublicField(user) {
     return  {
@@ -17,49 +18,56 @@ function filterPublicField(user) {
 export class AuthController {
     constructor(
         private readonly authService: AuthService,
-        private readonly jwtService: JwtService
+        private readonly tokenService: TokenService
     ) {}
+
+    /**
+     * Every login answers the same way: a short-lived access token, a refresh
+     * token that keeps the session going, and when the session ends.
+     */
+    private async loginResponse(user) {
+        const tokens = await this.tokenService.issue(user._id);
+        return {
+            ...tokens,
+            user: filterPublicField(user)
+        }
+    }
 
     @Post('facebook')
     @UseGuards(AuthGuard("facebook"))
     async oauthFacebook(@Request() req): Promise<any> {
-        const payload = {
-            iss: "FollMe",
-            sub: req.user._id,
-        }
-        const token = this.jwtService.sign(payload);
-        return {
-            token,
-            user: filterPublicField(req.user)
-        }
+        return this.loginResponse(req.user);
     }
 
     @Post('google')
     @UseGuards(AuthGuard("google"))
     async oauthGoogle(@Request() req): Promise<any> {
-        const payload = {
-            iss: "FollMe",
-            sub: req.user._id,
-        }
-        const token = this.jwtService.sign(payload);
-        return {
-            token,
-            user: filterPublicField(req.user)
-        }
+        return this.loginResponse(req.user);
     }
 
     @Post('local')
     @UseGuards(AuthGuard("local"))
     async localLogin(@Request() req): Promise<any> {
-        const payload = {
-            iss: "FollMe",
-            sub: req.user._id,
-        }
-        const token = this.jwtService.sign(payload);
+        return this.loginResponse(req.user);
+    }
+
+    /** Trades a refresh token for a new pair. The old refresh token stops working. */
+    @Post('refresh')
+    @HttpCode(200)
+    async refresh(@Body() body: RefreshTokenDTO): Promise<any> {
+        const { user, ...tokens } = await this.tokenService.rotate(body.refreshToken);
         return {
-            token,
-            user: filterPublicField(req.user)
+            ...tokens,
+            user: filterPublicField(user)
         }
+    }
+
+    /** Ends the session on the server, so a copied refresh token is useless. */
+    @Post('logout')
+    @HttpCode(200)
+    async logout(@Body() body: LogoutDTO): Promise<any> {
+        await this.tokenService.revoke(body.refreshToken);
+        return;
     }
 
     @Post('code')

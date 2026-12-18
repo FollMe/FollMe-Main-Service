@@ -24,7 +24,8 @@ export class GetUserInfoInterceptor implements NestInterceptor {
           })
           if (payload?.sub) {
             const user = await this.userModel.findOne({ _id: payload.sub });
-            if (user) {
+            // A blocked account is treated as signed out.
+            if (user && !user.block) {
               request.user = user
             }
           }

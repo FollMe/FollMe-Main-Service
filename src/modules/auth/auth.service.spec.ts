@@ -111,3 +111,22 @@ describe('SignUpDTO', () => {
     );
   });
 });
+
+describe('AuthService OAuth checks', () => {
+  const OLD_ENV = process.env.FB_APP_ID;
+  afterEach(() => { process.env.FB_APP_ID = OLD_ENV; });
+
+  it('refuses a Google account whose email Google has not verified', async () => {
+    const { svc } = setup();
+    await expect(svc.findOrCreateGGAccount({ email: 'a@b.com', email_verified: false }))
+      .rejects.toBeInstanceOf(HttpException);
+    await expect(svc.findOrCreateGGAccount({ email: 'a@b.com' }))
+      .rejects.toBeInstanceOf(HttpException);
+  });
+
+  it('turns Facebook login off when no app id is set', async () => {
+    delete process.env.FB_APP_ID;
+    const { svc } = setup();
+    await expect(svc.getUserFBInfo('token')).rejects.toBeInstanceOf(HttpException);
+  });
+});

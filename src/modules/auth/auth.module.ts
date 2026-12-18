@@ -14,6 +14,8 @@ import { User, UserSchema } from './schemas/user.schema';
 import { CertifyCode, CertifyCodeSchema } from './schemas/certifyCode.schema';
 import { ConfigModule } from '@nestjs/config';
 import { CacheService } from 'src/sharedServices/cache.service';
+import { RefreshToken, RefreshTokenSchema } from './schemas/refreshToken.schema';
+import { TokenService } from './services/token.service';
 
 @Module({
     controllers: [AuthController],
@@ -23,6 +25,7 @@ import { CacheService } from 'src/sharedServices/cache.service';
         MailerService,
         CacheService,
         UserService,
+        TokenService,
         FacebookStrategy,
         GoogleStrategy,
         LocalStrategy,
@@ -45,11 +48,17 @@ import { CacheService } from 'src/sharedServices/cache.service';
             {
                 name: CertifyCode.name,
                 schema: CertifyCodeSchema
+            },
+            {
+                name: RefreshToken.name,
+                schema: RefreshTokenSchema
             }
         ]),
         JwtModule.register({
             secret: process.env.JWT_SECRET,
-            signOptions: { expiresIn: '1d' },
+            // Short-lived: a stolen access token stops working soon. The refresh
+            // token keeps people logged in.
+            signOptions: { expiresIn: process.env.ACCESS_TOKEN_TTL || '15m' },
         }),
     ],
 })

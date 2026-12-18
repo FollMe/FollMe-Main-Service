@@ -50,6 +50,17 @@ export class AuthService {
     }
 
     async getUserFBInfo(fbAccessToken: string) {
+        // A Facebook token proves who the person is only for the app it was
+        // made for. Without this check, any other Facebook app that a person
+        // once used could log in here as that person.
+        const appId = process.env.FB_APP_ID;
+        if (!appId) {
+            throw new HttpException('Đăng nhập bằng Facebook đang tắt', HttpStatus.UNAUTHORIZED);
+        }
+        const app = await FB.api('app', { access_token: fbAccessToken });
+        if (!app || String(app.id) !== String(appId)) {
+            throw new HttpException('Đăng nhập không hợp lệ', HttpStatus.UNAUTHORIZED);
+        }
         const profile = await FB.api('me', { fields: ['id', 'name', 'picture.type(large)'], access_token: fbAccessToken });
         return profile;
     }
@@ -76,6 +87,11 @@ export class AuthService {
 
     async findOrCreateGGAccount(profile: any) {
         const { email, name, picture } = profile;
+        // Accounts are matched by email, so only an email Google has checked
+        // may open one.
+        if (!email || profile.email_verified !== true) {
+            throw new HttpException('Email Google chưa được xác minh', HttpStatus.UNAUTHORIZED);
+        }
         const avatar = { link: picture };
         var user = await this.userModel.findOne({ email }).exec();
 

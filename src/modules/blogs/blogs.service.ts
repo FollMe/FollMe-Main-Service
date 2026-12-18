@@ -6,6 +6,39 @@ import { Blog, BlogDocument } from './schemas/blog.schema';
 import { SearchBlogDTO } from './dtos/searchBlog.dto';
 import { CreateBlogDTO } from './dtos/createBlog.dto';
 import { UpdateBlogDTO } from './dtos/updateBlog.dto';
+import { removeAccent } from 'src/utils/removeAccent';
+
+export const MAX_PAGE_SIZE = 50;
+
+function escapeRegex(text: string) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Filter for live blogs, optionally matching a search text. A blog matches
+ * when its title contains the text, or when its slug (the title without
+ * accents) contains every word, so "ngan hang" finds "Tiền ngân hàng".
+ */
+export function buildBlogFilter(q?: string) {
+  const filter: any = { isDeleted: { $ne: true } };
+  const text = String(q ?? '').trim().slice(0, 100);
+  if (!text) {
+    return filter;
+  }
+  const words = removeAccent(text).split(/[^a-z0-9]+/).filter(Boolean);
+  const or: any[] = [{ title: { $regex: escapeRegex(text), $options: 'i' } }];
+  if (words.length) {
+    or.push({ $and: words.map((w) => ({ slug: { $regex: escapeRegex(w) } })) });
+  }
+  filter.$or = or;
+  return filter;
+}
+
+export interface BlogPageOpts {
+  page?: number;
+  limit?: number;
+  q?: string;
+}
 
 @Injectable()
 export class BlogsService {
@@ -47,6 +80,23 @@ export class BlogsService {
       .sort(search.sort)
       .select('-content -isDeleted')
       .populate('author', '_id name slEmail')
+  }
+
+  /** One page of blogs, newest first by default, with the total for "load more". */
+  async getPage(search: SearchBlogDTO, opts: BlogPageOpts) {
+    const limit = Math.min(Math.max(Math.floor(Number(opts.limit)) || 12, 1), MAX_PAGE_SIZE);
+    const page = Math.max(Math.floor(Number(opts.page)) || 1, 1);
+    const filter = buildBlogFilter(opts.q);
+    const [blogs, total] = await Promise.all([
+      this.blogModel.find(filter)
+        .sort(search.sort)
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .select('-content -isDeleted')
+        .populate('author', '_id name slEmail'),
+      this.blogModel.countDocuments(filter),
+    ]);
+    return { blogs, total, page, limit, hasMore: page * limit < total };
   }
 
   async getBlog(slug: string) {

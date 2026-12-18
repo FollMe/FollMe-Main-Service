@@ -80,3 +80,57 @@ describe('BlogsService', () => {
     });
   });
 });
+
+describe('buildBlogFilter', () => {
+  const { buildBlogFilter } = require('./blogs.service');
+
+  it('lists only live blogs without a search', () => {
+    expect(buildBlogFilter()).toEqual({ isDeleted: { $ne: true } });
+    expect(buildBlogFilter('   ')).toEqual({ isDeleted: { $ne: true } });
+  });
+
+  it('matches the title or every accent-free word in the slug', () => {
+    const f = buildBlogFilter('Ngân hàng');
+    expect(f.$or[0]).toEqual({ title: { $regex: 'Ngân hàng', $options: 'i' } });
+    expect(f.$or[1]).toEqual({ $and: [{ slug: { $regex: 'ngan' } }, { slug: { $regex: 'hang' } }] });
+  });
+
+  it('treats regex characters as plain text', () => {
+    const f = buildBlogFilter('a.*(b');
+    expect(f.$or[0].title.$regex).toBe('a\\.\\*\\(b');
+    expect(() => new RegExp(f.$or[0].title.$regex)).not.toThrow();
+  });
+});
+
+describe('BlogsService.getPage', () => {
+  function pageSetup(total: number) {
+    const calls: any = {};
+    const chain: any = {
+      sort: (s) => { calls.sort = s; return chain; },
+      skip: (n) => { calls.skip = n; return chain; },
+      limit: (n) => { calls.limit = n; return chain; },
+      select: () => chain,
+      populate: () => Promise.resolve([{ slug: 'x' }]),
+    };
+    const model: any = {
+      find: jest.fn(() => chain),
+      countDocuments: jest.fn(() => Promise.resolve(total)),
+    };
+    return { calls, service: new BlogsService(model, {} as any) };
+  }
+
+  it('returns one page and whether more is left', async () => {
+    const { calls, service } = pageSetup(30);
+    const res = await service.getPage({ sort: '-updatedAt' } as any, { page: 2, limit: 12 });
+    expect(calls).toEqual({ sort: '-updatedAt', skip: 12, limit: 12 });
+    expect(res).toMatchObject({ total: 30, page: 2, limit: 12, hasMore: true });
+  });
+
+  it('caps the page size and fixes bad numbers', async () => {
+    const { calls, service } = pageSetup(5);
+    const res = await service.getPage({ sort: '-updatedAt' } as any, { page: -3 as any, limit: 9999 });
+    expect(calls.limit).toBe(50);
+    expect(calls.skip).toBe(0);
+    expect(res.hasMore).toBe(false);
+  });
+});

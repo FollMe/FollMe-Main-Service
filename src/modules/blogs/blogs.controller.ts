@@ -52,8 +52,16 @@ export class BlogsController {
       defaultSort: '-updatedAt'
     }
     const search = parseSearchQuery(queries, SearchBlogDTO, searchOpts);
-    const blogs = await this.blogsService.getAll(search);
-    return { blogs };
+    // Without `limit` the answer stays the full list, as older pages expect.
+    if (queries.limit === undefined && queries.q === undefined) {
+      const blogs = await this.blogsService.getAll(search);
+      return { blogs };
+    }
+    return await this.blogsService.getPage(search, {
+      page: queries.page,
+      limit: queries.limit,
+      q: typeof queries.q === 'string' ? queries.q : undefined,
+    });
   }
 
   @Get('/:slug')
