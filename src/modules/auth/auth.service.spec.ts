@@ -126,6 +126,7 @@ describe('AuthService OAuth checks', () => {
 
   it('turns Facebook login off when no app id is set', async () => {
     delete process.env.FB_APP_ID;
+    delete process.env.FACEBOOK_APP_ID;
     const { svc } = setup();
     await expect(svc.getUserFBInfo('token')).rejects.toBeInstanceOf(HttpException);
   });

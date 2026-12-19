@@ -53,7 +53,7 @@ export class AuthService {
         // A Facebook token proves who the person is only for the app it was
         // made for. Without this check, any other Facebook app that a person
         // once used could log in here as that person.
-        const appId = process.env.FB_APP_ID;
+        const appId = process.env.FB_APP_ID || process.env.FACEBOOK_APP_ID;
         if (!appId) {
             throw new HttpException('Đăng nhập bằng Facebook đang tắt', HttpStatus.UNAUTHORIZED);
         }
